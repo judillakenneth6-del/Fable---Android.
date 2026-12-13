@@ -15,29 +15,42 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout project
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate Android project
+      - name: Extract Fable project
+        run: |
+          mkdir -p extracted
+
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No ZIP file found."
+            exit 1
+          fi
+
+          echo "Extracting $ZIP_FILE"
+          unzip -q "$ZIP_FILE" -d extracted
+
+      - name: Locate Gradle project
         id: project
         run: |
-          echo "Searching for Gradle project..."
-          find . -type f \( -name settings.gradle -o -name settings.gradle.kts \)
-
-          PROJECT_FILE=$(find . -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          PROJECT_FILE=$(find extracted -type f \( \
+            -name settings.gradle -o \
+            -name settings.gradle.kts \
+          \) | head -n 1)
 
           if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: No Gradle settings file found."
-            echo "Repository contents:"
-            find . -maxdepth 4 -type f | head -200
+            echo "ERROR: No Gradle project found inside ZIP."
+            find extracted -maxdepth 5 -type f | head -200
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Found project at: $PROJECT_DIR"
+          echo "Found project: $PROJECT_DIR"
 
-      - name: Set up JDK 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -46,9 +59,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build APK
+      - name: Build Fable
         working-directory: ${{ steps.project.outputs.project_dir }}
-        run: gradle assembleDebug
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
