@@ -29,7 +29,6 @@ jobs:
             exit 1
           fi
 
-          echo "Extracting $ZIP_FILE"
           unzip -q "$ZIP_FILE" -d extracted
 
       - name: Locate Gradle project
@@ -41,20 +40,33 @@ jobs:
           \) | head -n 1)
 
           if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: No Gradle project found inside ZIP."
-            find extracted -maxdepth 5 -type f | head -200
+            echo "ERROR: No Gradle project found."
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Found project: $PROJECT_DIR"
+          echo "Project found: $PROJECT_DIR"
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Generate debug keystore
+        working-directory: ${{ steps.project.outputs.project_dir }}
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -noprompt
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
